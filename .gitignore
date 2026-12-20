@@ -1,0 +1,21 @@
+# Python
+backend/venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+# Environment files
+.env
+.env.*
+# Datasets / large artefacts (never commit raw data)
+*.pkl
+*.zip
+*.parquet
+data/raw/
+# Operating system
+.DS_Store
+Thumbs.db

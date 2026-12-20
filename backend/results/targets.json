@@ -1,0 +1,9 @@
+{
+ "source": "Moosbrugger et al., arXiv:2501.05000v5, Tables A.1 and A.2 (baseline: 50 households, 12 months, 5k params, Q4 2013)",
+ "tolerance_pp": 1.0,
+ "with_tl": {"Persistence": {"mean": 12.79, "std": 1.13}, "KNN": {"mean": 11.24, "std": 0.93},
+             "xLSTM": {"mean": 11.16, "std": 1.00}, "LSTM": {"mean": 10.84, "std": 0.92},
+             "Transformer": {"mean": 10.91, "std": 0.91}},
+ "without_tl": {"xLSTM": {"mean": 10.94, "std": 0.86}, "LSTM": {"mean": 10.79, "std": 0.82},
+                "Transformer": {"mean": 10.78, "std": 0.82}}
+}
