@@ -5,6 +5,7 @@ import re, sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from .rewdp_source import find_agg_col, find_house_files
 
 ZERO_THRESHOLDS_MIN = (60, 180, 1440)      # candidate outage/meter-off rules: zero aggregate for >= 1 h / 3 h / 24 h
 
@@ -22,8 +23,10 @@ def profile_file(path: Path) -> dict:
     city = path.name.lower().split("_house")[0].split("house")[0].strip("_- ") or "unknown"
     df = pd.read_csv(path)
     df["datetime"] = pd.to_datetime(df["datetime"], format="mixed")
+    raw_rows = len(df)
     df = df.drop_duplicates("datetime").set_index("datetime").sort_index()
-    use = df["Usage (kW)"]
+    agg = find_agg_col(df.columns)
+    use = df[agg]
     full = pd.date_range(df.index[0], df.index[-1], freq="1min")
     ser = use.reindex(full)
     miss = ser.isna().to_numpy()
@@ -33,7 +36,7 @@ def profile_file(path: Path) -> dict:
            "start": full[0], "end": full[-1], "rows": len(df), "expected_rows": len(full),
            "missing_min": int(miss.sum()), "longest_gap_min": int(mr.max()) if len(mr) else 0,
            "zero_pct": round(100 * zero.mean(), 2), "longest_zero_run_min": int(zr.max()) if len(zr) else 0,
-           "appliance_cols": df.shape[1] - 1}
+           "appliance_cols": df.shape[1] - 1, "agg_col": agg, "dup_timestamps": raw_rows - len(df)}
     for t in ZERO_THRESHOLDS_MIN:
         sel = zr[zr >= t]
         row[f"zero_runs_ge_{t}m"] = int(len(sel)); row[f"zero_min_in_runs_ge_{t}m"] = int(sel.sum())
@@ -43,15 +46,14 @@ def profile_file(path: Path) -> dict:
 
 
 def main(src, out):
-    files = sorted(Path(src).rglob("*.csv"))
-    files = [f for f in files if re.search(r"House\d+", f.name, re.I)]
+    files = list(find_house_files(src).values())      # bare HouseN.csv skipped when a city-prefixed twin exists
     print(len(files), "house files")
     rows = []
     for f in files:
         try:
             rows.append(profile_file(f)); print("ok", f.name, flush=True)
         except Exception as e:
-            print("FAILED", f.name, repr(e)); rows.append({"file": f.name, "error": repr(e)[:200]})
+            print("FAILED", f.name, repr(e)); rows.append({"file": f.name, "error": repr(e)[:200], "header": open(f).readline().strip()[:300]})
     pd.DataFrame(rows).sort_values("house").to_csv(out, index=False)
     print("wrote", out)
 

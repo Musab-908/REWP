@@ -48,6 +48,9 @@ def main():
     a = ap.parse_args()
     if a.quick:
         a.ecs, a.epochs = 2, 3
+    # Force CPU: the models are tiny (xLSTM ~30 s/run on CPU) and xlstm 1.0.6 crashes at import on CUDA runtimes
+    # with recent torch (include_paths(cuda=True) was removed). Must be set before torch is imported.
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     os.environ["HOME"] = str(out / "home")          # pretrained weights go to <out>/home/.loadforecasting_models (persistent, per run dir)
     (out / "home").mkdir(exist_ok=True)
