@@ -91,16 +91,28 @@ def hourly_from_minutes(df: pd.DataFrame, zero_run_min: int = 1440) -> pd.DataFr
     return out
 
 
-def load_house_hourly(path, zero_run_min: int = 1440) -> pd.DataFrame:
+def read_minutes(path, dup_policy: str = "mean") -> pd.DataFrame:
+    """Read one house file onto a clean minute index.
+    Timestamps with seconds are floored to the minute. Repeated timestamps (present in 9 REWD-P files) are merged:
+    dup_policy 'mean' (default; identical to dropping when the repeats are exact copies) or 'first'."""
     df = pd.read_csv(path)
-    df["datetime"] = pd.to_datetime(df["datetime"], format="mixed")
-    df = df.drop_duplicates("datetime").set_index("datetime").sort_index()
-    return hourly_from_minutes(df, zero_run_min)
+    df["datetime"] = pd.to_datetime(df["datetime"], format="mixed").dt.floor("min")
+    df = df.set_index("datetime").sort_index()
+    if df.index.has_duplicates:
+        df = df.groupby(level=0).mean() if dup_policy == "mean" else df[~df.index.duplicated(keep="first")]
+    return df
+
+
+def load_house_hourly(path, zero_run_min: int = 1440, dup_policy: str = "mean") -> pd.DataFrame:
+    return hourly_from_minutes(read_minutes(path, dup_policy), zero_run_min)
 
 
 # ----------------------------------------------------------------------------- weather / calendar / metadata
 def load_weather(src, city: str) -> pd.DataFrame:
-    p = next(f for f in Path(src).rglob("*.csv") if f.name.lower() == f"weather_{city.lower()}.csv")
+    want = f"weather_{city.lower()}.csv"
+    p = next((f for f in Path(src).rglob("*.csv") if f.name.lower() == want), None)
+    if p is None:
+        raise FileNotFoundError(f"{want} not found under {src}. Pass weather_dir= (the weather ZIP is a separate download).")
     w = pd.read_csv(p)
     w["datetime"] = pd.to_datetime(w["datetime"], format="mixed")
     return w.drop_duplicates("datetime").set_index("datetime").sort_index()[WEATHER_COLS]
@@ -153,8 +165,9 @@ def add_past_features(t: pd.DataFrame) -> pd.DataFrame:
 class REWDPSource:
     """Same role as the London data source: profiles, weather, calendar behind one interface."""
 
-    def __init__(self, root, metadata_xlsx, zero_run_min=1440):
-        self.root, self.zero_run_min = Path(root), zero_run_min
+    def __init__(self, root, metadata_xlsx, zero_run_min=1440, weather_dir=None, dup_policy="mean"):
+        self.root, self.zero_run_min, self.dup_policy = Path(root), zero_run_min, dup_policy
+        self.weather_dir = Path(weather_dir) if weather_dir else Path(root)
         self.files = find_house_files(root)
         self.meta = load_metadata(metadata_xlsx)
 
@@ -163,8 +176,8 @@ class REWDPSource:
         city = city_of(path)
         if city == "unknown":
             city = ["lahore", "multan", "peshawar", "karachi", "islamabad", "skardu"][(house - 1) // 10]
-        h = load_house_hourly(path, self.zero_run_min)
-        t = h.join(load_weather(self.root, city), how="left")
+        h = load_house_hourly(path, self.zero_run_min, self.dup_policy)
+        t = h.join(load_weather(self.weather_dir, city), how="left")
         years = sorted(set(t.index.year))
         t = t.join(calendar_features(t.index, pk_holidays(years)))
         t = add_past_features(t)
